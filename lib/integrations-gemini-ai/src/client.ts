@@ -1,21 +1,30 @@
 import { GoogleGenAI } from "@google/genai";
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_BASE_URL) {
-  throw new Error(
-    "AI_INTEGRATIONS_GEMINI_BASE_URL must be set. Did you forget to provision the Gemini AI integration?",
+// Supports two modes:
+// 1. Replit AI Integrations proxy: AI_INTEGRATIONS_GEMINI_BASE_URL + AI_INTEGRATIONS_GEMINI_API_KEY
+// 2. Direct Google API key: GEMINI_API_KEY
+// If neither is configured, ai is null and callers should fail-open.
+
+function createClient(): GoogleGenAI | null {
+  const proxyBase = process.env["AI_INTEGRATIONS_GEMINI_BASE_URL"];
+  const proxyKey = process.env["AI_INTEGRATIONS_GEMINI_API_KEY"];
+  const directKey = process.env["GEMINI_API_KEY"];
+
+  if (proxyBase && proxyKey) {
+    return new GoogleGenAI({
+      apiKey: proxyKey,
+      httpOptions: { apiVersion: "", baseUrl: proxyBase },
+    });
+  }
+
+  if (directKey) {
+    return new GoogleGenAI({ apiKey: directKey });
+  }
+
+  console.warn(
+    "[integrations-gemini-ai] No Gemini credentials found — AI features will be disabled (fail-open).",
   );
+  return null;
 }
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
-  throw new Error(
-    "AI_INTEGRATIONS_GEMINI_API_KEY must be set. Did you forget to provision the Gemini AI integration?",
-  );
-}
-
-export const ai = new GoogleGenAI({
-  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
-  httpOptions: {
-    apiVersion: "",
-    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
-  },
-});
+export const ai: GoogleGenAI | null = createClient();

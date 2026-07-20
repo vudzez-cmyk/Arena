@@ -1,28 +1,31 @@
 import { GoogleGenAI, Modality } from "@google/genai";
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_BASE_URL) {
-  throw new Error(
-    "AI_INTEGRATIONS_GEMINI_BASE_URL must be set. Did you forget to provision the Gemini AI integration?",
-  );
+function createClient(): GoogleGenAI | null {
+  const proxyBase = process.env["AI_INTEGRATIONS_GEMINI_BASE_URL"];
+  const proxyKey = process.env["AI_INTEGRATIONS_GEMINI_API_KEY"];
+  const directKey = process.env["GEMINI_API_KEY"];
+
+  if (proxyBase && proxyKey) {
+    return new GoogleGenAI({
+      apiKey: proxyKey,
+      httpOptions: { apiVersion: "", baseUrl: proxyBase },
+    });
+  }
+
+  if (directKey) {
+    return new GoogleGenAI({ apiKey: directKey });
+  }
+
+  return null;
 }
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
-  throw new Error(
-    "AI_INTEGRATIONS_GEMINI_API_KEY must be set. Did you forget to provision the Gemini AI integration?",
-  );
-}
-
-export const ai = new GoogleGenAI({
-  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
-  httpOptions: {
-    apiVersion: "",
-    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
-  },
-});
+export const ai: GoogleGenAI | null = createClient();
 
 export async function generateImage(
   prompt: string
 ): Promise<{ b64_json: string; mimeType: string }> {
+  if (!ai) throw new Error("Gemini AI is not configured");
+
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash-image",
     contents: [{ role: "user", parts: [{ text: prompt }] }],
