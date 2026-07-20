@@ -1,5 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { startBots } from "./bots";
+import { startMatchWatch } from "./lib/matchWatch";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +24,6 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startBots();
+  startMatchWatch();
 });

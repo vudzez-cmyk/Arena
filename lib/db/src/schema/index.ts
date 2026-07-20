@@ -17,4 +17,17 @@
 //   export type InsertPost = z.infer<typeof insertPostSchema>;
 //   export type Post = typeof postsTable.$inferSelect;
 
-export {}
+export * from "./giveaways";
+export * from "./participants";
+export * from "./winners";
+export * from "./tasks";
+export * from "./payments";
+export * from "./players";
+export * from "./cooperation";
+export * from "./miners";
+export * from "./withdrawals";
+export * from "./promos";
+export * from "./adminChats";
+export * from "./arena";
+export * from "./matchExtras";
+export * from "./support";

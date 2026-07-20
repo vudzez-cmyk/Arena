@@ -1,0 +1,155 @@
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-card-border: hsl(var(--card-border));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-popover-border: hsl(var(--popover-border));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-primary-border: var(--primary-border);
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-secondary-border: var(--secondary-border);
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-muted-border: var(--muted-border);
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-accent-border: var(--accent-border);
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-destructive-border: var(--destructive-border);
+
+  --font-sans: var(--app-font-sans);
+  --font-display: var(--app-font-display);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --button-outline: rgba(0, 0, 0, 0.1);
+  --badge-outline: rgba(0, 0, 0, 0.05);
+
+  --opaque-button-border-intensity: -8;
+  --elevate-1: rgba(0, 0, 0, 0.03);
+  --elevate-2: rgba(0, 0, 0, 0.08);
+
+  /* Deep Violet / Standoff 2 Dark Theme */
+  --background: 252 45% 9%;
+  --foreground: 0 0% 100%;
+
+  --border: 252 35% 20%;
+  --input: 252 35% 20%;
+  --ring: 32 93% 54%;
+
+  --card: 252 40% 14%;
+  --card-foreground: 0 0% 100%;
+  --card-border: 252 35% 22%;
+
+  --sidebar: 252 40% 12%;
+  --sidebar-foreground: 0 0% 100%;
+  --sidebar-border: 252 35% 20%;
+  --sidebar-primary: 32 93% 54%;
+  --sidebar-primary-foreground: 252 50% 10%;
+  --sidebar-accent: 252 35% 20%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-ring: 32 93% 54%;
+
+  --popover: 252 40% 14%;
+  --popover-foreground: 0 0% 100%;
+  --popover-border: 252 35% 20%;
+
+  /* Standoff 2 ORANGE */
+  --primary: 32 93% 54%;
+  --primary-foreground: 252 50% 10%;
+
+  /* Darker Violet for secondary elements */
+  --secondary: 252 35% 22%;
+  --secondary-foreground: 0 0% 100%;
+
+  --muted: 252 30% 18%;
+  --muted-foreground: 252 15% 65%;
+
+  /* Golden/Amber accent if needed, though primary is orange now. Let's make accent a bright cyan/blue or just keep it orange/yellow */
+  --accent: 190 90% 50%;
+  --accent-foreground: 252 50% 10%;
+
+  --destructive: 0 85% 60%;
+  --destructive-foreground: 0 0% 100%;
+
+  --app-font-sans: 'Inter', sans-serif;
+  --app-font-display: 'Chakra Petch', sans-serif;
+
+  --radius: 0.5rem; /* sharper corners for gaming feel */
+  
+  --shadow-2xs: 0px 2px 0px 0px hsl(32 93% 54% / 0.1);
+  --shadow-xs: 0px 4px 12px 0px rgba(0,0,0,0.4);
+  --shadow-sm: 0px 8px 24px -4px rgba(0,0,0,0.5);
+  --shadow-md: 0px 12px 32px -8px rgba(0,0,0,0.6);
+  --shadow-lg: 0px 24px 48px -12px rgba(0,0,0,0.7);
+  
+  --spacing: 0.25rem;
+
+  --sidebar-primary-border: hsl(from hsl(var(--sidebar-primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --sidebar-accent-border: hsl(from hsl(var(--sidebar-accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --primary-border: hsl(from hsl(var(--primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --secondary-border: hsl(from hsl(var(--secondary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --muted-border: hsl(from hsl(var(--muted)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --accent-border: hsl(from hsl(var(--accent)) h s calc(l + var(--accent-border-intensity, var(--opaque-button-border-intensity))) / alpha);
+  --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+}
+
+.dark {
+  /* No separate dark mode, default is already dark */
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+    /* Soft noise texture for premium feel but darker */
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.04'/%3E%3C/svg%3E");
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display tracking-tight uppercase; /* Standoff 2 style bold uppercase */
+  }
+}
+
+@layer utilities {
+  .clip-path-slant {
+    clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  }
+  .sticker-text {
+    text-shadow: 2px 2px 0px #000, -2px -2px 0px #000, 2px -2px 0px #000, -2px 2px 0px #000, 0px 4px 0px #000;
+  }
+  .sticker-primary {
+    text-shadow: 2px 2px 0px hsl(var(--primary)), -2px -2px 0px hsl(var(--primary)), 2px -2px 0px hsl(var(--primary)), -2px 2px 0px hsl(var(--primary)), 0px 4px 0px hsl(var(--primary));
+  }
+}

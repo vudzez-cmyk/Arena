@@ -10,6 +10,12 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: miners
+    description: Miner rig catalog and purchases
+  - name: player
+    description: Player state, balance and passive income
+  - name: withdrawals
+    description: Gold withdrawals
 paths:
   /healthz:
     get:
@@ -24,8 +30,1246 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /me:
+    get:
+      operationId: getMe
+      tags: [player]
+      summary: Get the current player's state, balance and owned miners
+      responses:
+        "200":
+          description: Player state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeState"
+  /me/referral:
+    post:
+      operationId: redeemReferral
+      tags: [player]
+      summary: Redeem a referral code entered by the player
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedeemReferralInput"
+      responses:
+        "200":
+          description: Updated player state after redeeming
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeState"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /me/promo:
+    post:
+      operationId: redeemPromo
+      tags: [player]
+      summary: Redeem a promo code (gold, miner, or discount)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedeemPromoInput"
+      responses:
+        "200":
+          description: Result of redeeming the promo code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PromoRedeemResult"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /miners:
+    get:
+      operationId: listMiners
+      tags: [miners]
+      summary: List the miner rigs available in the shop
+      responses:
+        "200":
+          description: List of miners
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Miner"
+  /miners/{id}/buy:
+    post:
+      operationId: buyMiner
+      tags: [miners]
+      summary: Buy one or more of a miner rig
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BuyMinerInput"
+      responses:
+        "200":
+          description: Updated player state after purchase
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeState"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /withdrawals:
+    get:
+      operationId: listWithdrawals
+      tags: [withdrawals]
+      summary: List the current player's withdrawals
+      responses:
+        "200":
+          description: List of withdrawals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Withdrawal"
+    post:
+      operationId: createWithdrawal
+      tags: [withdrawals]
+      summary: Request a Gold withdrawal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWithdrawalInput"
+      responses:
+        "201":
+          description: Withdrawal created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Withdrawal"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /arena/register:
+    post:
+      operationId: arenaRegister
+      tags: [arena]
+      summary: Register the player (game ID, nickname, avatar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArenaRegisterInput"
+      responses:
+        "200":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /arena/avatar:
+    post:
+      operationId: arenaSetAvatar
+      tags: [arena]
+      summary: Update the player's avatar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArenaAvatarInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /arena/stats:
+    post:
+      operationId: arenaSetStats
+      tags: [arena]
+      summary: Update self-reported player stats (K/D)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArenaStatsInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /arena/nickname:
+    post:
+      operationId: arenaChangeNickname
+      tags: [arena]
+      summary: Change nickname (paid)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArenaNicknameInput"
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /arena/verify:
+    post:
+      operationId: arenaBuyVerify
+      tags: [arena]
+      summary: Buy the verified badge (paid)
+      responses:
+        "200":
+          description: Bought
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /arena/pass:
+    get:
+      operationId: getArenaPass
+      tags: [arena]
+      summary: Arena pass tasks and progress
+      responses:
+        "200":
+          description: Pass state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArenaPassState"
+  /arena/pass/buy:
+    post:
+      operationId: buyArenaPass
+      tags: [arena]
+      summary: Buy the premium arena pass (paid)
+      responses:
+        "200":
+          description: Bought
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /arena/pass/claim:
+    post:
+      operationId: claimPassTask
+      tags: [arena]
+      summary: Claim a completed pass task reward
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaimPassTaskInput"
+      responses:
+        "200":
+          description: Claimed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /tournaments:
+    get:
+      operationId: listTournaments
+      tags: [tournaments]
+      summary: List open/live tournaments (and my finished ones)
+      responses:
+        "200":
+          description: Tournaments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentList"
+  /tournaments/{id}:
+    get:
+      operationId: getTournament
+      tags: [tournaments]
+      summary: Tournament detail with entries and bracket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tournament detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentDetail"
+  /tournaments/{id}/join:
+    post:
+      operationId: joinTournament
+      tags: [tournaments]
+      summary: Join a tournament (1v1 yourself, 5v5 your team as captain)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Joined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /tournaments/{id}/leave:
+    post:
+      operationId: leaveTournament
+      tags: [tournaments]
+      summary: Leave a tournament while registration is open
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Left
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /teams/my:
+    get:
+      operationId: getMyTeam
+      tags: [teams]
+      summary: My 5v5 team (or null)
+      responses:
+        "200":
+          description: Team state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyTeamState"
+  /teams:
+    post:
+      operationId: createTeam
+      tags: [teams]
+      summary: Create a 5v5 team
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTeamInput"
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                  inviteCode:
+                    type: string
+  /teams/join:
+    post:
+      operationId: joinTeam
+      tags: [teams]
+      summary: Join a team by invite code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinTeamInput"
+      responses:
+        "200":
+          description: Joined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /teams/leave:
+    post:
+      operationId: leaveTeam
+      tags: [teams]
+      summary: Leave my team
+      responses:
+        "200":
+          description: Left
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /matches/{id}:
+    get:
+      operationId: getMatch
+      tags: [matches]
+      summary: Match detail with anticheat readiness
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Match
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchDetail"
+  /matches/{id}/checks:
+    post:
+      operationId: uploadMatchCheck
+      tags: [matches]
+      summary: Upload anticheat screenshot (ss or ms)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchCheckInput"
+      responses:
+        "200":
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /matches/{id}/chat:
+    get:
+      operationId: getMatchChat
+      tags: [matches]
+      summary: Private opponent chat messages
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchChat"
+    post:
+      operationId: sendMatchMessage
+      tags: [matches]
+      summary: Send a message to the opponent chat
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchMessageInput"
+      responses:
+        "200":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /matches/{id}/call-admin:
+    post:
+      operationId: callMatchAdmin
+      tags: [matches]
+      summary: Call an administrator into the match chat
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Called
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /matches/{id}/result:
+    post:
+      operationId: uploadMatchResult
+      tags: [matches]
+      summary: Upload the final score screenshot (AI auto-close)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchResultInput"
+      responses:
+        "200":
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchResultOutcome"
+  /me/matches:
+    get:
+      operationId: getMyMatches
+      tags: [matches]
+      summary: My match history with stats
+      responses:
+        "200":
+          description: History
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchHistory"
+  /me/active-matches:
+    get:
+      operationId: getMyActiveMatches
+      tags: [matches]
+      summary: My pending matches in live tournaments
+      responses:
+        "200":
+          description: Active matches
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActiveMatches"
+  /leaderboard/players:
+    get:
+      operationId: getPlayersLeaderboard
+      tags: [leaderboard]
+      summary: Players leaderboard by rating
+      responses:
+        "200":
+          description: Leaderboard
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayersLeaderboard"
+  /leaderboard/teams:
+    get:
+      operationId: getTeamsLeaderboard
+      tags: [leaderboard]
+      summary: Teams leaderboard by rating
+      responses:
+        "200":
+          description: Leaderboard
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamsLeaderboard"
+  /matches/{id}/dispute:
+    post:
+      operationId: disputeMatch
+      tags: [matches]
+      summary: Dispute a finished match result (auto-creates a support ticket)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchDisputeInput"
+      responses:
+        "200":
+          description: Ticket created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTicketCreated"
+  /chat:
+    get:
+      operationId: getGlobalChat
+      tags: [chat]
+      summary: Global platform chat (last messages + pinned)
+      responses:
+        "200":
+          description: Messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalChat"
+    post:
+      operationId: sendGlobalMessage
+      tags: [chat]
+      summary: Send a message to the global chat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GlobalMessageInput"
+      responses:
+        "200":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+  /daily/claim:
+    post:
+      operationId: claimDaily
+      tags: [me]
+      summary: Claim the daily login reward
+      responses:
+        "200":
+          description: Claimed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyClaimResult"
+  /players/{id}:
+    get:
+      operationId: getPlayerProfile
+      tags: [players]
+      summary: Public player profile with stats and recent matches
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerProfile"
+  /support/tickets:
+    get:
+      operationId: getSupportTickets
+      tags: [support]
+      summary: My support tickets and available categories
+      responses:
+        "200":
+          description: Tickets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTickets"
+    post:
+      operationId: createSupportTicket
+      tags: [support]
+      summary: Create a support ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportTicketInput"
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTicketCreated"
+  /support/tickets/{id}:
+    get:
+      operationId: getSupportTicket
+      tags: [support]
+      summary: Ticket detail with messages
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTicketDetail"
+  /support/tickets/{id}/messages:
+    post:
+      operationId: sendSupportMessage
+      tags: [support]
+      summary: Send a message to a ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportMessageInput"
+      responses:
+        "200":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
 components:
   schemas:
+    OkResult:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+    ArenaAvatarInput:
+      type: object
+      required: [avatar]
+      properties:
+        avatar:
+          type: string
+    ArenaNicknameInput:
+      type: object
+      required: [nickname]
+      properties:
+        nickname:
+          type: string
+    ArenaStatsInput:
+      type: object
+      properties:
+        kd:
+          type: number
+        favoriteGame:
+          type: string
+    MatchEntry:
+      type: object
+      required: [id, nickname, avatar, verified]
+      properties:
+        id: { type: integer }
+        nickname: { type: string }
+        avatar: { type: string }
+        verified: { type: boolean }
+    MatchAnticheat:
+      type: object
+      required: [mySsSent, myMsSent, sideAReady, sideBReady, ready]
+      properties:
+        mySsSent: { type: boolean }
+        myMsSent: { type: boolean }
+        sideAReady: { type: boolean }
+        sideBReady: { type: boolean }
+        ready: { type: boolean }
+    MatchDetail:
+      type: object
+      required:
+        [id, tournamentId, tournamentTitle, format, round, status, entryA, entryB, myEntry, anticheat]
+      properties:
+        id: { type: integer }
+        tournamentId: { type: integer }
+        tournamentTitle: { type: string }
+        format: { type: string }
+        round: { type: integer }
+        status: { type: string }
+        winnerEntry: { type: integer, nullable: true }
+        createdAt: { type: string }
+        entryA: { $ref: "#/components/schemas/MatchEntry" }
+        entryB: { $ref: "#/components/schemas/MatchEntry" }
+        myEntry: { type: integer }
+        anticheat: { $ref: "#/components/schemas/MatchAnticheat" }
+    MatchCheckInput:
+      type: object
+      required: [kind, image]
+      properties:
+        kind:
+          type: string
+          enum: [ss, ms]
+        image:
+          type: string
+    MatchChatMessage:
+      type: object
+      required: [id, nickname, avatar, mine, admin, text, image, createdAt]
+      properties:
+        id: { type: integer }
+        playerId: { type: integer, nullable: true }
+        nickname: { type: string }
+        avatar: { type: string }
+        mine: { type: boolean }
+        admin: { type: boolean }
+        text: { type: string }
+        image: { type: string }
+        createdAt: { type: string }
+    MatchChat:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/MatchChatMessage"
+    MatchMessageInput:
+      type: object
+      properties:
+        text: { type: string }
+        image: { type: string }
+    MatchResultInput:
+      type: object
+      required: [image]
+      properties:
+        image: { type: string }
+    MatchResultOutcome:
+      type: object
+      required: [ok, auto]
+      properties:
+        ok: { type: boolean }
+        auto: { type: boolean }
+    MatchHistoryItem:
+      type: object
+      required: [matchId, kills, deaths, assists, mvp, damage, won, kd, createdAt]
+      properties:
+        matchId: { type: integer }
+        kills: { type: integer }
+        deaths: { type: integer }
+        assists: { type: integer }
+        mvp: { type: boolean }
+        damage: { type: integer }
+        won: { type: boolean }
+        kd: { type: number }
+        createdAt: { type: string }
+    MatchHistory:
+      type: object
+      required: [matches]
+      properties:
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/MatchHistoryItem"
+    ActiveMatchItem:
+      type: object
+      required: [id, tournamentId, tournamentTitle, round, opponentA, opponentB]
+      properties:
+        id: { type: integer }
+        tournamentId: { type: integer }
+        tournamentTitle: { type: string }
+        round: { type: integer }
+        opponentA: { type: string }
+        opponentB: { type: string }
+    ActiveMatches:
+      type: object
+      required: [matches]
+      properties:
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActiveMatchItem"
+    PlayersLeaderboardRow:
+      type: object
+      required: [place, id, nickname, avatar, verified, rating, kd, winrate, wins]
+      properties:
+        place: { type: integer }
+        id: { type: integer }
+        nickname: { type: string }
+        avatar: { type: string }
+        verified: { type: boolean }
+        rating: { type: integer }
+        kd: { type: number }
+        winrate: { type: integer }
+        wins: { type: integer }
+    PlayersLeaderboard:
+      type: object
+      required: [players]
+      properties:
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlayersLeaderboardRow"
+    TeamsLeaderboardRow:
+      type: object
+      required: [place, id, name, rating, wins, tournaments, winrate]
+      properties:
+        place: { type: integer }
+        id: { type: integer }
+        name: { type: string }
+        rating: { type: integer }
+        wins: { type: integer }
+        tournaments: { type: integer }
+        winrate: { type: integer }
+    TeamsLeaderboard:
+      type: object
+      required: [teams]
+      properties:
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamsLeaderboardRow"
+    SupportTicketSummary:
+      type: object
+      required: [id, category, status, createdAt]
+      properties:
+        id: { type: integer }
+        category: { type: string }
+        status: { type: string }
+        createdAt: { type: string }
+    SupportTickets:
+      type: object
+      required: [categories, tickets]
+      properties:
+        categories:
+          type: array
+          items: { type: string }
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportTicketSummary"
+    SupportTicketInput:
+      type: object
+      required: [category, text]
+      properties:
+        category: { type: string }
+        text: { type: string }
+    SupportTicketCreated:
+      type: object
+      required: [ok, id]
+      properties:
+        ok: { type: boolean }
+        id: { type: integer }
+    SupportTicketMessage:
+      type: object
+      required: [id, fromAdmin, text, createdAt]
+      properties:
+        id: { type: integer }
+        fromAdmin: { type: boolean }
+        text: { type: string }
+        createdAt: { type: string }
+    SupportTicketDetail:
+      type: object
+      required: [id, category, status, createdAt, messages]
+      properties:
+        id: { type: integer }
+        category: { type: string }
+        status: { type: string }
+        createdAt: { type: string }
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportTicketMessage"
+    DailyClaimResult:
+      type: object
+      required: [ok, reward, streak]
+      properties:
+        ok: { type: boolean }
+        reward: { type: integer }
+        streak: { type: integer }
+    PlayerProfile:
+      type: object
+      required: [id, nickname, avatar, verified, rating, wins, losses, winrate, kills, deaths, assists, kd, favoriteGame, matches]
+      properties:
+        id: { type: integer }
+        nickname: { type: string }
+        avatar: { type: string }
+        verified: { type: boolean }
+        rating: { type: integer }
+        wins: { type: integer }
+        losses: { type: integer }
+        winrate: { type: integer }
+        kills: { type: integer }
+        deaths: { type: integer }
+        assists: { type: integer }
+        kd: { type: number }
+        favoriteGame: { type: string }
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/MatchHistoryItem"
+    MatchDisputeInput:
+      type: object
+      properties:
+        text: { type: string }
+    GlobalChatMessage:
+      type: object
+      required: [id, playerId, nickname, avatar, verified, rating, admin, mine, pinned, text, image, createdAt]
+      properties:
+        id: { type: integer }
+        playerId: { type: integer, nullable: true }
+        nickname: { type: string }
+        avatar: { type: string }
+        verified: { type: boolean }
+        rating: { type: integer }
+        admin: { type: boolean }
+        mine: { type: boolean }
+        pinned: { type: boolean }
+        text: { type: string }
+        image: { type: string }
+        createdAt: { type: string }
+    GlobalChat:
+      type: object
+      required: [pinned, messages]
+      properties:
+        pinned:
+          type: array
+          items:
+            $ref: "#/components/schemas/GlobalChatMessage"
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/GlobalChatMessage"
+    GlobalMessageInput:
+      type: object
+      properties:
+        text: { type: string }
+        image: { type: string }
+    SupportMessageInput:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+    ClaimPassTaskInput:
+      type: object
+      required: [taskId]
+      properties:
+        taskId:
+          type: integer
+    CreateTeamInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    JoinTeamInput:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+    ArenaRegisterInput:
+      type: object
+      required: [gameId, nickname]
+      properties:
+        gameId:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+    ArenaPassTask:
+      type: object
+      required: [id, title, kind, goal, rewardCoins, premium, progress, claimed, locked]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        kind:
+          type: string
+        goal:
+          type: integer
+        rewardCoins:
+          type: number
+        premium:
+          type: boolean
+        progress:
+          type: integer
+        claimed:
+          type: boolean
+        locked:
+          type: boolean
+    ArenaPassState:
+      type: object
+      required: [premium, price, tasks]
+      properties:
+        premium:
+          type: boolean
+        price:
+          type: number
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArenaPassTask"
+    TournamentSummary:
+      type: object
+      required: [id, title, format, size, prize, entryFee, prizePool, status, filled, joined]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        format:
+          type: string
+        size:
+          type: integer
+        prize:
+          type: string
+        entryFee:
+          type: integer
+        prizePool:
+          type: integer
+        status:
+          type: string
+        filled:
+          type: integer
+        joined:
+          type: boolean
+    TournamentList:
+      type: object
+      required: [registered, tournaments]
+      properties:
+        registered:
+          type: boolean
+        tournaments:
+          type: array
+          items:
+            $ref: "#/components/schemas/TournamentSummary"
+    TournamentEntry:
+      type: object
+      required: [id, name, avatar, verified]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        avatar:
+          type: string
+        verified:
+          type: boolean
+    TournamentMatch:
+      type: object
+      required: [id, round, position, status]
+      properties:
+        id:
+          type: integer
+        round:
+          type: integer
+        position:
+          type: integer
+        entryA:
+          type: integer
+          nullable: true
+        entryB:
+          type: integer
+          nullable: true
+        winner:
+          type: integer
+          nullable: true
+        status:
+          type: string
+    TournamentDetail:
+      type: object
+      required: [id, title, format, size, prize, entryFee, prizePool, status, joined, entries, matches]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        format:
+          type: string
+        size:
+          type: integer
+        prize:
+          type: string
+        entryFee:
+          type: integer
+        prizePool:
+          type: integer
+        status:
+          type: string
+        joined:
+          type: boolean
+        myEntryId:
+          type: integer
+          nullable: true
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TournamentEntry"
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/TournamentMatch"
+    TeamMember:
+      type: object
+      required: [id, nickname, avatar, verified, captain]
+      properties:
+        id:
+          type: integer
+        nickname:
+          type: string
+        avatar:
+          type: string
+        verified:
+          type: boolean
+        captain:
+          type: boolean
+    MyTeamState:
+      type: object
+      required: [team]
+      properties:
+        team:
+          type: object
+          nullable: true
+          required: [id, name, inviteCode, captainId, isCaptain, members]
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            inviteCode:
+              type: string
+            captainId:
+              type: integer
+            isCaptain:
+              type: boolean
+            members:
+              type: array
+              items:
+                $ref: "#/components/schemas/TeamMember"
     HealthStatus:
       type: object
       properties:
@@ -33,4 +1277,265 @@ components:
           type: string
       required:
         - status
-
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    Miner:
+      type: object
+      required:
+        - id
+        - code
+        - name
+        - rarity
+        - rarityLabel
+        - incomePerHour
+        - lifetimeCap
+        - price
+        - currency
+        - image
+        - accent
+        - description
+        - sortOrder
+        - available
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        rarity:
+          type: string
+        rarityLabel:
+          type: string
+        incomePerHour:
+          type: number
+        lifetimeCap:
+          type: number
+        price:
+          type: number
+        currency:
+          type: string
+        image:
+          type: string
+        accent:
+          type: string
+        description:
+          type: string
+        sortOrder:
+          type: integer
+        available:
+          type: boolean
+    OwnedMiner:
+      type: object
+      required:
+        - minerId
+        - code
+        - name
+        - rarity
+        - rarityLabel
+        - incomePerHour
+        - lifetimeCap
+        - producedGold
+        - image
+        - accent
+        - quantity
+      properties:
+        minerId:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        rarity:
+          type: string
+        rarityLabel:
+          type: string
+        incomePerHour:
+          type: number
+        lifetimeCap:
+          type: number
+        producedGold:
+          type: number
+        image:
+          type: string
+        accent:
+          type: string
+        quantity:
+          type: integer
+    MeState:
+      type: object
+      required:
+        - username
+        - avatar
+        - level
+        - levelLabel
+        - goldBalance
+        - incomePerHour
+        - minerCount
+        - totalSpent
+        - referralCode
+        - referredBy
+        - referralCount
+        - referralEarned
+        - serverTime
+        - discountPercent
+        - miners
+        - dailyAvailable
+        - dailyStreak
+        - dailyReward
+      properties:
+        discountPercent:
+          type: number
+        dailyAvailable:
+          type: boolean
+        dailyStreak:
+          type: integer
+        dailyReward:
+          type: integer
+        username:
+          type: string
+        avatar:
+          type: string
+        level:
+          type: string
+        levelLabel:
+          type: string
+        goldBalance:
+          type: number
+        incomePerHour:
+          type: number
+        minerCount:
+          type: integer
+        totalSpent:
+          type: number
+        referralCode:
+          type: string
+        referredBy:
+          type: string
+        gameId:
+          type: string
+        gameNickname:
+          type: string
+        verified:
+          type: boolean
+        passPremium:
+          type: boolean
+        registered:
+          type: boolean
+        wins:
+          type: number
+        participations:
+          type: number
+        kd:
+          type: number
+        rating:
+          type: integer
+        kills:
+          type: integer
+        deaths:
+          type: integer
+        assists:
+          type: integer
+        losses:
+          type: integer
+        favoriteGame:
+          type: string
+        referralCount:
+          type: integer
+        referralEarned:
+          type: number
+        serverTime:
+          type: string
+        miners:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnedMiner"
+    BuyMinerInput:
+      type: object
+      required:
+        - quantity
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+    RedeemReferralInput:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+    RedeemPromoInput:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+    PromoRedeemResult:
+      type: object
+      required:
+        - message
+        - state
+      properties:
+        message:
+          type: string
+        state:
+          $ref: "#/components/schemas/MeState"
+    Withdrawal:
+      type: object
+      required:
+        - id
+        - amountGold
+        - method
+        - item
+        - gameId
+        - screenshot
+        - status
+        - createdAt
+      properties:
+        id:
+          type: integer
+        amountGold:
+          type: number
+        method:
+          type: string
+          enum: [skin, id]
+          description: Payout method - via marketplace skin sale, or by game ID
+        item:
+          type: string
+          description: Name of the game skin/item the player listed for sale
+        gameId:
+          type: string
+          description: The player's in-game ID for direct payout
+        screenshot:
+          type: string
+          description: Data URL (base64) of the listing screenshot proof
+        status:
+          type: string
+          enum: [pending, completed, failed]
+        createdAt:
+          type: string
+    CreateWithdrawalInput:
+      type: object
+      required:
+        - amountGold
+        - method
+      properties:
+        amountGold:
+          type: number
+          minimum: 1
+        method:
+          type: string
+          enum: [skin, id]
+        item:
+          type: string
+        screenshot:
+          type: string
+        gameId:
+          type: string

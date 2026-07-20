@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "KeyRest — Розыгрыши"
+version = "1.0.0"
+id = "artifacts/keyrest"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 26023
+
+[services.development]
+run = "pnpm --filter @workspace/keyrest run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/keyrest", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/keyrest/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "26023"
+BASE_PATH = "/"

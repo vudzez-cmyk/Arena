@@ -1,0 +1,1 @@
+- [KeyRest / REST Mining](keyrest-app.md) — idle mining app; Gold accrues lazily (goldBalance+lastAccrualAt, settle in FOR-UPDATE tx); miners have a finite lifetime cap (producedGold, never round2 at persist); buying costs ₽; withdrawal ID-only; self=username "player"; miner serial ids shift on reseed.
