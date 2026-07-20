@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, eq, asc, desc, inArray, sql } from "drizzle-orm";
+import { and, eq, asc, desc, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -16,10 +16,11 @@ import {
   entryPlayerIds,
   entryLabels,
   setMatchWinner,
+  setFaceitMatchWinner,
   notifyPlayerIds,
 } from "../lib/arena";
 import { notifyAdmins } from "../lib/notify";
-import { parseResultScreenshot, validateCheckScreenshot } from "../lib/vision";
+import { parseResultScreenshot, validateCheckScreenshot } from "../lib/ocr";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -29,11 +30,14 @@ const MAX_IMAGE = 1_500_000; // ~1.1 MB binary
 
 type MatchCtx = {
   match: typeof matchesTable.$inferSelect;
-  tournament: typeof tournamentsTable.$inferSelect;
-  sideA: number[];
-  sideB: number[];
+  sideA: number[]; // player IDs
+  sideB: number[]; // player IDs
   allPlayers: number[];
+  /** Tournament entry ID for tournament matches; null for FACEIT. */
   myEntry: number | null;
+  isFaceit: boolean;
+  /** Human-readable context for notifications. */
+  label: string;
 };
 
 async function loadMatchCtx(
@@ -44,7 +48,28 @@ async function loadMatchCtx(
     .select()
     .from(matchesTable)
     .where(eq(matchesTable.id, matchId));
-  if (!match || !match.entryA || !match.entryB) return null;
+  if (!match) return null;
+
+  const isFaceit = match.matchType === "faceit" || !match.tournamentId;
+
+  if (isFaceit) {
+    if (!match.playerAId || !match.playerBId) return null;
+    const sideA = [match.playerAId];
+    const sideB = [match.playerBId];
+    if (!sideA.includes(playerId) && !sideB.includes(playerId)) return null;
+    return {
+      match,
+      sideA,
+      sideB,
+      allPlayers: [match.playerAId, match.playerBId],
+      myEntry: null,
+      isFaceit: true,
+      label: `Матч #${matchId}`,
+    };
+  }
+
+  // Legacy tournament bracket path
+  if (!match.entryA || !match.entryB || !match.tournamentId) return null;
   const [tournament] = await db
     .select()
     .from(tournamentsTable)
@@ -57,17 +82,20 @@ async function loadMatchCtx(
     : sideB.includes(playerId)
       ? match.entryB
       : null;
+  if (myEntry === null) return null;
   return {
     match,
-    tournament,
     sideA,
     sideB,
     allPlayers: [...sideA, ...sideB],
     myEntry,
+    isFaceit: false,
+    label: `Турнир «${tournament.title}»`,
   };
 }
 
-// Match detail: opponents, anticheat readiness, my role.
+// ─── Match detail ──────────────────────────────────────────────────────────
+
 router.get("/matches/:id", async (req, res): Promise<void> => {
   const player = req.player;
   if (!player) {
@@ -76,27 +104,76 @@ router.get("/matches/:id", async (req, res): Promise<void> => {
   }
   const id = Number(req.params.id);
   const ctx = await loadMatchCtx(id, player.id);
-  if (!ctx || !ctx.myEntry) {
+  if (!ctx) {
     res.status(404).json({ error: "Матч не найден или вы не участник" });
     return;
   }
-  const { match, tournament } = ctx;
-  const labels = await entryLabels([match.entryA!, match.entryB!]);
+  const { match } = ctx;
+
   const checks = await db
     .select()
     .from(matchChecksTable)
     .where(eq(matchChecksTable.matchId, id));
   const byPlayer = new Map(checks.map((c) => [c.playerId, c]));
   const mine = byPlayer.get(player.id);
-  // A side is "checked" when every player on it uploaded both screenshots.
   const sideReady = (ids: number[]) =>
     ids.length > 0 &&
     ids.every((pid) => {
       const c = byPlayer.get(pid);
       return !!c && c.ssImage !== "" && c.msImage !== "";
     });
-  const readyA = sideReady(ctx.sideA);
-  const readyB = sideReady(ctx.sideB);
+  const anticheat = {
+    mySsSent: !!mine && mine.ssImage !== "",
+    myMsSent: !!mine && mine.msImage !== "",
+    sideAReady: sideReady(ctx.sideA),
+    sideBReady: sideReady(ctx.sideB),
+    ready: sideReady(ctx.sideA) && sideReady(ctx.sideB),
+  };
+
+  if (ctx.isFaceit) {
+    const players = await db
+      .select({
+        id: playersTable.id,
+        nickname: playersTable.gameNickname,
+        avatar: playersTable.avatar,
+        verified: playersTable.verified,
+      })
+      .from(playersTable)
+      .where(inArray(playersTable.id, ctx.allPlayers));
+    const byId = new Map(players.map((p) => [p.id, p]));
+    const pA = byId.get(match.playerAId!);
+    const pB = byId.get(match.playerBId!);
+    res.json({
+      id: match.id,
+      tournamentId: null,
+      tournamentTitle: "FACEIT 1v1",
+      format: "1v1",
+      round: 1,
+      status: match.status,
+      // For FACEIT: winnerEntry == winnerPlayerId so frontend comparisons work.
+      winnerEntry: match.winnerPlayerId ?? null,
+      createdAt: match.createdAt.toISOString(),
+      entryA: {
+        id: match.playerAId,
+        nickname: pA?.nickname ?? "—",
+        avatar: pA?.avatar ?? "",
+        verified: pA?.verified ?? false,
+      },
+      entryB: {
+        id: match.playerBId,
+        nickname: pB?.nickname ?? "—",
+        avatar: pB?.avatar ?? "",
+        verified: pB?.verified ?? false,
+      },
+      // myEntry == player.id so the match page can compare entryA.id / entryB.id
+      myEntry: player.id,
+      anticheat,
+    });
+    return;
+  }
+
+  // Tournament path
+  const labels = await entryLabels([match.entryA!, match.entryB!]);
   const entryOf = (eid: number) => {
     const l = labels.get(eid);
     return {
@@ -108,9 +185,9 @@ router.get("/matches/:id", async (req, res): Promise<void> => {
   };
   res.json({
     id: match.id,
-    tournamentId: tournament.id,
-    tournamentTitle: tournament.title,
-    format: tournament.format,
+    tournamentId: match.tournamentId,
+    tournamentTitle: ctx.label.replace(/^Турнир «/, "").replace(/»$/, ""),
+    format: "1v1",
     round: match.round,
     status: match.status,
     winnerEntry: match.winnerEntry,
@@ -118,17 +195,12 @@ router.get("/matches/:id", async (req, res): Promise<void> => {
     entryA: entryOf(match.entryA!),
     entryB: entryOf(match.entryB!),
     myEntry: ctx.myEntry,
-    anticheat: {
-      mySsSent: !!mine && mine.ssImage !== "",
-      myMsSent: !!mine && mine.msImage !== "",
-      sideAReady: readyA,
-      sideBReady: readyB,
-      ready: readyA && readyB,
-    },
+    anticheat,
   });
 });
 
-// Anticheat screenshot upload (kind: ss | ms).
+// ─── Anticheat screenshot upload ───────────────────────────────────────────
+
 router.post("/matches/:id/checks", async (req, res): Promise<void> => {
   const player = req.player;
   if (!player) {
@@ -144,7 +216,7 @@ router.post("/matches/:id/checks", async (req, res): Promise<void> => {
     return;
   }
   const ctx = await loadMatchCtx(id, player.id);
-  if (!ctx || !ctx.myEntry) {
+  if (!ctx) {
     res.status(404).json({ error: "Матч не найден или вы не участник" });
     return;
   }
@@ -152,9 +224,10 @@ router.post("/matches/:id/checks", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Матч уже завершён" });
     return;
   }
-  // AI validation: reject images that are clearly not what is required
-  // (fail-open when the model is unavailable or unsure).
-  const check = await validateCheckScreenshot(parsed.data.kind, parsed.data.image);
+  const check = await validateCheckScreenshot(
+    parsed.data.kind,
+    parsed.data.image,
+  );
   if (!check.valid) {
     res.status(400).json({
       error:
@@ -168,7 +241,7 @@ router.post("/matches/:id/checks", async (req, res): Promise<void> => {
     parsed.data.kind === "ss"
       ? { ssImage: parsed.data.image }
       : { msImage: parsed.data.image };
-  // Snapshot readiness BEFORE this upload to notify only on the transition.
+
   const before = await db
     .select()
     .from(matchChecksTable)
@@ -176,7 +249,10 @@ router.post("/matches/:id/checks", async (req, res): Promise<void> => {
   const beforeBy = new Map(before.map((c) => [c.playerId, c]));
   const isComplete = (c: { ssImage: string; msImage: string } | undefined) =>
     !!c && c.ssImage !== "" && c.msImage !== "";
-  const wasReady = ctx.allPlayers.every((pid) => isComplete(beforeBy.get(pid)));
+  const wasReady = ctx.allPlayers.every((pid) =>
+    isComplete(beforeBy.get(pid)),
+  );
+
   await db
     .insert(matchChecksTable)
     .values({ matchId: id, playerId: player.id, ...field })
@@ -184,23 +260,25 @@ router.post("/matches/:id/checks", async (req, res): Promise<void> => {
       target: [matchChecksTable.matchId, matchChecksTable.playerId],
       set: field,
     });
-  // Notify both sides only when THIS upload completes the readiness.
+
   const checks = await db
     .select()
     .from(matchChecksTable)
     .where(eq(matchChecksTable.matchId, id));
   const byPlayer = new Map(checks.map((c) => [c.playerId, c]));
-  const allReady = ctx.allPlayers.every((pid) => isComplete(byPlayer.get(pid)));
+  const allReady = ctx.allPlayers.every((pid) =>
+    isComplete(byPlayer.get(pid)),
+  );
   if (allReady && !wasReady) {
     void notifyPlayerIds(
       ctx.allPlayers,
-      `✅ Античит-проверка пройдена обеими сторонами. Матч #${id} (турнир «${ctx.tournament.title}») можно начинать!`,
+      `✅ Античит-проверка пройдена обеими сторонами. ${ctx.label} можно начинать!`,
     );
   }
   res.json({ ok: true });
 });
 
-// --- Private opponent chat ---
+// ─── Private opponent chat ─────────────────────────────────────────────────
 
 router.get("/matches/:id/chat", async (req, res): Promise<void> => {
   const player = req.player;
@@ -210,7 +288,7 @@ router.get("/matches/:id/chat", async (req, res): Promise<void> => {
   }
   const id = Number(req.params.id);
   const ctx = await loadMatchCtx(id, player.id);
-  if (!ctx || !ctx.myEntry) {
+  if (!ctx) {
     res.status(404).json({ error: "Матч не найден или вы не участник" });
     return;
   }
@@ -220,7 +298,11 @@ router.get("/matches/:id/chat", async (req, res): Promise<void> => {
     .where(eq(matchMessagesTable.matchId, id))
     .orderBy(asc(matchMessagesTable.id))
     .limit(200);
-  const pids = [...new Set(msgs.map((m) => m.playerId).filter((x): x is number => x !== null))];
+  const pids = [
+    ...new Set(
+      msgs.map((m) => m.playerId).filter((x): x is number => x !== null),
+    ),
+  ];
   const players = pids.length
     ? await db
         .select({
@@ -271,7 +353,7 @@ router.post("/matches/:id/chat", async (req, res): Promise<void> => {
     return;
   }
   const ctx = await loadMatchCtx(id, player.id);
-  if (!ctx || !ctx.myEntry) {
+  if (!ctx) {
     res.status(404).json({ error: "Матч не найден или вы не участник" });
     return;
   }
@@ -284,8 +366,8 @@ router.post("/matches/:id/chat", async (req, res): Promise<void> => {
   res.json({ ok: true });
 });
 
-// Call an administrator into the match chat.
-// In-memory per-match cooldown for the "call admin" button.
+// ─── Call admin ────────────────────────────────────────────────────────────
+
 const adminCallAt = new Map<number, number>();
 const ADMIN_CALL_COOLDOWN_MS = 2 * 60 * 1000;
 
@@ -297,26 +379,30 @@ router.post("/matches/:id/call-admin", async (req, res): Promise<void> => {
   }
   const id = Number(req.params.id);
   const ctx = await loadMatchCtx(id, player.id);
-  if (!ctx || !ctx.myEntry) {
+  if (!ctx) {
     res.status(404).json({ error: "Матч не найден или вы не участник" });
     return;
   }
-  // Throttle admin calls per match (anti-spam).
   const last = adminCallAt.get(id) ?? 0;
   if (Date.now() - last < ADMIN_CALL_COOLDOWN_MS) {
-    res.status(429).json({
-      error: "Администратор уже вызван. Подождите пару минут.",
-    });
+    res
+      .status(429)
+      .json({ error: "Администратор уже вызван. Подождите пару минут." });
     return;
   }
   adminCallAt.set(id, Date.now());
+
   const recent = await db
     .select()
     .from(matchMessagesTable)
     .where(eq(matchMessagesTable.matchId, id))
     .orderBy(desc(matchMessagesTable.id))
     .limit(10);
-  const pids = [...new Set(recent.map((m) => m.playerId).filter((x): x is number => x !== null))];
+  const pids = [
+    ...new Set(
+      recent.map((m) => m.playerId).filter((x): x is number => x !== null),
+    ),
+  ];
   const names = pids.length
     ? await db
         .select({ id: playersTable.id, nickname: playersTable.gameNickname })
@@ -331,19 +417,20 @@ router.post("/matches/:id/call-admin", async (req, res): Promise<void> => {
         `${m.playerId ? (nameBy.get(m.playerId) ?? "Игрок") : "Админ"}: ${m.text || "[фото]"}`,
     )
     .join("\n");
+
   await db.insert(matchMessagesTable).values({
     matchId: id,
     playerId: null,
     text: "🛎 Администратор вызван. Ожидайте — он подключится к чату.",
   });
   void notifyAdmins(
-    `🛎 SOS в матче #${id} (турнир «${ctx.tournament.title}»)\nВызвал: ${player.gameNickname || player.username}\n\nПоследние сообщения:\n${history || "—"}\n\nОтветить в чат матча: /m ${id} текст`,
+    `🛎 SOS — ${ctx.label}\nВызвал: ${player.gameNickname || player.username}\n\nПоследние сообщения:\n${history || "—"}\n\nОтветить в чат матча: /m ${id} текст`,
   );
   res.json({ ok: true });
 });
 
-// Winner uploads the final score screenshot: AI parses it and closes the
-// match automatically, or sends it to manual admin review.
+// ─── Submit final result screenshot (OCR auto-close) ──────────────────────
+
 router.post("/matches/:id/result", async (req, res): Promise<void> => {
   const player = req.player;
   if (!player) {
@@ -359,7 +446,7 @@ router.post("/matches/:id/result", async (req, res): Promise<void> => {
     return;
   }
   const ctx = await loadMatchCtx(id, player.id);
-  if (!ctx || !ctx.myEntry) {
+  if (!ctx) {
     res.status(404).json({ error: "Матч не найден или вы не участник" });
     return;
   }
@@ -367,7 +454,8 @@ router.post("/matches/:id/result", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Матч уже завершён" });
     return;
   }
-  // The match cannot be closed before both sides pass the anticheat check.
+
+  // Anticheat must be complete before result
   const allChecks = await db
     .select()
     .from(matchChecksTable)
@@ -383,7 +471,8 @@ router.post("/matches/:id/result", async (req, res): Promise<void> => {
       .json({ error: "Сначала обе стороны должны пройти античит-проверку" });
     return;
   }
-  // Keep the screenshot in the chat for transparency.
+
+  // Store screenshot in match chat for transparency
   await db.insert(matchMessagesTable).values({
     matchId: id,
     playerId: player.id,
@@ -398,38 +487,104 @@ router.post("/matches/:id/result", async (req, res): Promise<void> => {
       text: "⏳ Результат отправлен на ручную проверку администраторам.",
     });
     void notifyAdmins(
-      `📸 Матч #${id} (турнир «${ctx.tournament.title}») требует ручной проверки: ${reason}.\nСудейство: «🏆 Турниры» в меню.`,
+      `📸 ${ctx.label} требует ручной проверки: ${reason}.\nСудейство: меню бота.`,
     );
     res.json({ ok: true, auto: false });
   };
 
-  // Auto mode only for 1v1 (per-player nicknames on the screenshot).
-  if (ctx.tournament.format !== "1v1") {
-    await manualReview("формат 5v5");
-    return;
-  }
+  // Load the players on each side for OCR nickname matching
   const sidePlayers = await db
     .select()
     .from(playersTable)
     .where(inArray(playersTable.id, ctx.allPlayers));
   const nicks = sidePlayers.map((p) => p.gameNickname).filter(Boolean);
+
   const result = await parseResultScreenshot(parsed.data.image, nicks);
   if (!result || !result.confident) {
-    await manualReview("ИИ не уверен в результате");
+    await manualReview("OCR не смог уверенно распознать результат");
     return;
   }
+
   const winner = sidePlayers.find(
-    (p) => p.gameNickname.toLowerCase() === result.winnerNickname.toLowerCase(),
+    (p) =>
+      p.gameNickname.toLowerCase() === result.winnerNickname.toLowerCase(),
   );
   if (!winner) {
     await manualReview("не удалось сопоставить ник победителя");
     return;
   }
+
+  // ── FACEIT match ────────────────────────────────────────────────────────
+  if (ctx.isFaceit) {
+    const loser = sidePlayers.find((p) => p.id !== winner.id);
+    if (!loser) {
+      await manualReview("не найден проигравший игрок");
+      return;
+    }
+
+    const err = await setFaceitMatchWinner(
+      id,
+      winner.id,
+      loser.id,
+      async (tx) => {
+        for (const p of sidePlayers) {
+          const s = result.players.find(
+            (x) => x.nickname.toLowerCase() === p.gameNickname.toLowerCase(),
+          );
+          if (!s) continue;
+          const kills = Math.max(0, Math.round(s.kills || 0));
+          const deaths = Math.max(0, Math.round(s.deaths || 0));
+          const assists = Math.max(0, Math.round(s.assists || 0));
+          const damage = Math.max(0, Math.round(s.damage || 0));
+          const inserted = await tx
+            .insert(matchStatsTable)
+            .values({
+              matchId: id,
+              playerId: p.id,
+              kills,
+              deaths,
+              assists,
+              mvp: !!s.mvp,
+              damage,
+              won: p.id === winner.id,
+            })
+            .onConflictDoNothing()
+            .returning({ id: matchStatsTable.id });
+          if (inserted.length === 0) continue;
+          await tx
+            .update(playersTable)
+            .set({
+              kills: sql`${playersTable.kills} + ${kills}`,
+              deaths: sql`${playersTable.deaths} + ${deaths}`,
+              assists: sql`${playersTable.assists} + ${assists}`,
+            })
+            .where(eq(playersTable.id, p.id));
+        }
+      },
+    );
+
+    if (err) {
+      res.status(400).json({ error: err });
+      return;
+    }
+    await db.insert(matchMessagesTable).values({
+      matchId: id,
+      playerId: null,
+      text: `🏁 Матч завершён. Победитель: ${winner.gameNickname}. Счёт: ${result.score || "—"}.`,
+    });
+    void notifyPlayerIds(
+      ctx.allPlayers,
+      `🏁 Матч #${id} завершён. Победитель: ${winner.gameNickname} (${result.score || "по скриншоту"}).`,
+    );
+    logger.info({ matchId: id, winner: winner.id }, "FACEIT match auto-closed by OCR");
+    res.json({ ok: true, auto: true });
+    return;
+  }
+
+  // ── Legacy tournament match ─────────────────────────────────────────────
   const winnerEntry = ctx.sideA.includes(winner.id)
     ? ctx.match.entryA!
     : ctx.match.entryB!;
-  // Winner + per-player stats + profile aggregates in ONE transaction:
-  // if any part fails, the whole result rolls back.
   const err = await setMatchWinner(id, winnerEntry, async (tx) => {
     for (const p of sidePlayers) {
       const s = result.players.find(
@@ -454,7 +609,7 @@ router.post("/matches/:id/result", async (req, res): Promise<void> => {
         })
         .onConflictDoNothing()
         .returning({ id: matchStatsTable.id });
-      if (inserted.length === 0) continue; // stats already recorded
+      if (inserted.length === 0) continue;
       await tx
         .update(playersTable)
         .set({
@@ -478,12 +633,12 @@ router.post("/matches/:id/result", async (req, res): Promise<void> => {
     ctx.allPlayers,
     `🏁 Матч #${id} завершён. Победитель: ${winner.gameNickname} (${result.score || "по скриншоту"}). Статистика записана в профиль.`,
   );
-  logger.info({ matchId: id, winner: winner.id }, "match auto-closed by AI");
+  logger.info({ matchId: id, winner: winner.id }, "tournament match auto-closed by OCR");
   res.json({ ok: true, auto: true });
 });
 
-// Dispute a finished match result: auto-creates a support ticket with the
-// full match context (stats, chat history) for manual admin review.
+// ─── Dispute a finished match ──────────────────────────────────────────────
+
 router.post("/matches/:id/dispute", async (req, res): Promise<void> => {
   const player = req.player;
   if (!player) {
@@ -492,7 +647,7 @@ router.post("/matches/:id/dispute", async (req, res): Promise<void> => {
   }
   const id = Number(req.params.id);
   const ctx = await loadMatchCtx(id, player.id);
-  if (!ctx || !ctx.myEntry) {
+  if (!ctx) {
     res.status(404).json({ error: "Матч не найден или вы не участник" });
     return;
   }
@@ -500,7 +655,6 @@ router.post("/matches/:id/dispute", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Матч ещё не завершён" });
     return;
   }
-  // One dispute per player per match.
   const existing = await db
     .select({ id: supportTicketsTable.id })
     .from(supportTicketsTable)
@@ -519,7 +673,6 @@ router.post("/matches/:id/dispute", async (req, res): Promise<void> => {
     .safeParse(req.body);
   const userText = comment.success ? (comment.data.text ?? "").trim() : "";
 
-  // Collect the match context for the admins.
   const stats = await db
     .select()
     .from(matchStatsTable)
@@ -539,24 +692,36 @@ router.post("/matches/:id/dispute", async (req, res): Promise<void> => {
         `${s.mvp ? " MVP" : ""}, урон ${s.damage}, ${s.won ? "победа" : "поражение"}`,
     )
     .join("\n");
-  const labels = await entryLabels(
-    [ctx.match.entryA!, ctx.match.entryB!].filter((x): x is number => !!x),
-  );
-  const winnerName = ctx.match.winnerEntry
-    ? (labels.get(ctx.match.winnerEntry)?.name ?? "—")
-    : "—";
+
+  // Determine winner label for the dispute body
+  let winnerName = "—";
+  if (ctx.isFaceit && ctx.match.winnerPlayerId) {
+    const [wp] = await db
+      .select({ nickname: playersTable.gameNickname })
+      .from(playersTable)
+      .where(eq(playersTable.id, ctx.match.winnerPlayerId));
+    winnerName = wp?.nickname ?? String(ctx.match.winnerPlayerId);
+  } else if (!ctx.isFaceit && ctx.match.winnerEntry) {
+    const labels = await entryLabels(
+      [ctx.match.entryA!, ctx.match.entryB!].filter((x): x is number => !!x),
+    );
+    winnerName = labels.get(ctx.match.winnerEntry)?.name ?? "—";
+  }
+
   const body =
-    `[Спор по матчу #${id}] Турнир «${ctx.tournament.title}», раунд ${ctx.match.round}.\n` +
+    `[Спор по матчу #${id}] ${ctx.label}.\n` +
     `Записанный победитель: ${winnerName}.\n` +
     (statsText ? `Статистика:\n${statsText}\n` : "Статистика не записана.\n") +
     (userText ? `Комментарий игрока: ${userText}` : "Без комментария.");
 
-  // Ticket + first message atomically; unique partial index on
-  // (player_id, match_id) guards concurrent double-dispute.
   const ticket = await db.transaction(async (tx) => {
     const [t] = await tx
       .insert(supportTicketsTable)
-      .values({ playerId: player.id, category: "Проблема с матчем", matchId: id })
+      .values({
+        playerId: player.id,
+        category: "Проблема с матчем",
+        matchId: id,
+      })
       .onConflictDoNothing()
       .returning();
     if (!t) return null;
@@ -570,7 +735,6 @@ router.post("/matches/:id/dispute", async (req, res): Promise<void> => {
     return;
   }
 
-  // Admin notification with recent chat history and screenshots hint.
   const recent = await db
     .select()
     .from(matchMessagesTable)
@@ -579,19 +743,22 @@ router.post("/matches/:id/dispute", async (req, res): Promise<void> => {
     .limit(10);
   const history = recent
     .reverse()
-    .map((m) => `${m.playerId === null ? "Админ" : nameBy.get(m.playerId) ?? "Игрок"}: ${m.text || "[фото]"}`)
+    .map(
+      (m) =>
+        `${m.playerId === null ? "Админ" : nameBy.get(m.playerId!) ?? "Игрок"}: ${m.text || "[фото]"}`,
+    )
     .join("\n");
   void notifyAdmins(
-    `⚖️ ОСПОРЕН РЕЗУЛЬТАТ матча #${id} («${ctx.tournament.title}») игроком ${player.gameNickname}.\n` +
+    `⚖️ ОСПОРЕН РЕЗУЛЬТАТ ${ctx.label} игроком ${player.gameNickname}.\n` +
       `Обращение #${ticket!.id}.\n${body}\n\n` +
       (history ? `Последние сообщения чата:\n${history}\n\n` : "") +
-      `Итоговый скриншот — в чате матча. Ответить: /t ${ticket!.id} текст. ` +
-      `Пересудить матч: раздел «Турниры» в меню бота.`,
+      `Итоговый скриншот — в чате матча. Ответить: /t ${ticket!.id} текст.`,
   );
   res.json({ ok: true, id: ticket!.id });
 });
 
-// My match history (last 20 matches with stats).
+// ─── Match history ─────────────────────────────────────────────────────────
+
 router.get("/me/matches", async (req, res): Promise<void> => {
   const player = req.player;
   if (!player) {
@@ -613,56 +780,67 @@ router.get("/me/matches", async (req, res): Promise<void> => {
       mvp: r.mvp,
       damage: r.damage,
       won: r.won,
-      kd: r.deaths === 0 ? r.kills : Math.round((r.kills / r.deaths) * 100) / 100,
+      kd:
+        r.deaths === 0
+          ? r.kills
+          : Math.round((r.kills / r.deaths) * 100) / 100,
       createdAt: r.createdAt.toISOString(),
     })),
   });
 });
 
-// The player's active matches (pending, fully seeded, in live tournaments).
+// ─── Active FACEIT matches ─────────────────────────────────────────────────
+
 router.get("/me/active-matches", async (req, res): Promise<void> => {
   const player = req.player;
   if (!player) {
     res.status(401).json({ error: "Не авторизован" });
     return;
   }
-  // Entries the player belongs to (direct or via team).
-  const result = await db.execute(sql`
-    SELECT m.id, m.tournament_id, m.round, m.entry_a, m.entry_b, t.title
-    FROM matches m
-    JOIN tournaments t ON t.id = m.tournament_id AND t.status = 'live'
-    WHERE m.status = 'pending' AND m.entry_a IS NOT NULL AND m.entry_b IS NOT NULL
-      AND (m.entry_a IN (SELECT e.id FROM tournament_entries e
-             LEFT JOIN team_members tm ON tm.team_id = e.team_id
-             WHERE e.player_id = ${player.id} OR tm.player_id = ${player.id})
-        OR m.entry_b IN (SELECT e.id FROM tournament_entries e
-             LEFT JOIN team_members tm ON tm.team_id = e.team_id
-             WHERE e.player_id = ${player.id} OR tm.player_id = ${player.id}))
-    ORDER BY m.id DESC`);
-  type Row = {
-    id: number;
-    tournament_id: number;
-    round: number;
-    entry_a: number;
-    entry_b: number;
-    title: string;
-  };
-  const arr = (result as unknown as { rows: Row[] }).rows ?? [];
-  const entryIds = new Set<number>();
-  for (const r of arr) {
-    entryIds.add(r.entry_a);
-    entryIds.add(r.entry_b);
+
+  const matches = await db
+    .select()
+    .from(matchesTable)
+    .where(
+      and(
+        eq(matchesTable.status, "pending"),
+        or(
+          eq(matchesTable.playerAId, player.id),
+          eq(matchesTable.playerBId, player.id),
+        ),
+      ),
+    )
+    .orderBy(desc(matchesTable.id))
+    .limit(10);
+
+  if (matches.length === 0) {
+    res.json({ matches: [] });
+    return;
   }
-  const labels = await entryLabels([...entryIds]);
+
+  const opponentIds = matches.map((m) =>
+    m.playerAId === player.id ? m.playerBId! : m.playerAId!,
+  );
+  const opponents = await db
+    .select({ id: playersTable.id, nickname: playersTable.gameNickname })
+    .from(playersTable)
+    .where(inArray(playersTable.id, opponentIds));
+  const oppById = new Map(opponents.map((p) => [p.id, p]));
+
   res.json({
-    matches: arr.map((r) => ({
-      id: r.id,
-      tournamentId: r.tournament_id,
-      tournamentTitle: r.title,
-      round: r.round,
-      opponentA: labels.get(r.entry_a)?.name ?? "—",
-      opponentB: labels.get(r.entry_b)?.name ?? "—",
-    })),
+    matches: matches.map((m) => {
+      const oppId =
+        m.playerAId === player.id ? m.playerBId! : m.playerAId!;
+      const opp = oppById.get(oppId);
+      return {
+        id: m.id,
+        tournamentId: null,
+        tournamentTitle: "FACEIT 1v1",
+        round: 1,
+        opponentA: opp?.nickname ?? "—",
+        opponentB: "",
+      };
+    }),
   });
 });
 

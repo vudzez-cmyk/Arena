@@ -20,8 +20,7 @@
     "pino": "^9.14.0",
     "zod": "catalog:",
     "pino-http": "^10.5.0",
-    "@workspace/integrations-gemini-ai": "workspace:*",
-    "@google/genai": "^1.44.0"
+    "tesseract.js": "^5.1.1"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",

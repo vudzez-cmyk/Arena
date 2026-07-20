@@ -100,6 +100,8 @@ async function buildAll() {
       "wrangler",
       "zeromq",
       "zeromq-prebuilt",
+      // tesseract.js uses worker_threads + dynamic wasm loading internally
+      "tesseract.js",
       "playwright",
       "puppeteer",
       "puppeteer-core",

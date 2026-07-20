@@ -368,6 +368,60 @@ export async function setMatchWinner(
   return err;
 }
 
+/**
+ * Record a FACEIT match winner (no tournament / entry tables involved).
+ * Applies ELO-lite rating delta (+25 win, −15 loss, floor 0) and bumps
+ * pass tasks for both players inside a single serialisable transaction.
+ */
+export async function setFaceitMatchWinner(
+  matchId: number,
+  winnerPlayerId: number,
+  loserPlayerId: number,
+  extra?: (tx: DbEx) => Promise<void>,
+): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    const [m] = await tx
+      .select()
+      .from(matchesTable)
+      .where(eq(matchesTable.id, matchId))
+      .for("update");
+    if (!m) return "Матч не найден";
+    if (m.status === "done") return "Результат уже записан";
+
+    await tx
+      .update(matchesTable)
+      .set({ winnerPlayerId, status: "done" })
+      .where(eq(matchesTable.id, matchId));
+
+    // Winner: +25 rating, +1 win
+    await tx
+      .update(playersTable)
+      .set({
+        wins: sql`${playersTable.wins} + 1`,
+        rating: sql`${playersTable.rating} + 25`,
+        participations: sql`${playersTable.participations} + 1`,
+      })
+      .where(eq(playersTable.id, winnerPlayerId));
+
+    // Loser: −15 rating (floor 0), +1 loss
+    await tx
+      .update(playersTable)
+      .set({
+        losses: sql`${playersTable.losses} + 1`,
+        rating: sql`GREATEST(0, ${playersTable.rating} - 15)`,
+        participations: sql`${playersTable.participations} + 1`,
+      })
+      .where(eq(playersTable.id, loserPlayerId));
+
+    await bumpTask(winnerPlayerId, "play_match", 1, tx);
+    await bumpTask(winnerPlayerId, "win_match", 1, tx);
+    await bumpTask(loserPlayerId, "play_match", 1, tx);
+
+    if (extra) await extra(tx);
+    return null;
+  });
+}
+
 /** Telegram-notify a list of player ids (fire-and-forget). */
 export async function notifyPlayerIds(
   playerIds: number[],

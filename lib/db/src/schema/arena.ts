@@ -66,22 +66,25 @@ export const tournamentEntriesTable = pgTable("tournament_entries", {
     .defaultNow(),
 });
 
-// Bracket matches. round 1 = first round; position numbers slots within a
-// round. Winner advances to round+1, position floor(position/2).
+// Bracket / FACEIT matches.
+// matchType='faceit'      → playerAId/playerBId set, tournamentId null.
+// matchType='tournament'  → tournamentId/entryA/entryB set (legacy).
 export const matchesTable = pgTable("matches", {
   id: serial("id").primaryKey(),
-  tournamentId: integer("tournament_id").notNull(),
-  round: integer("round").notNull(),
-  position: integer("position").notNull(),
+  matchType: text("match_type").notNull().default("faceit"), // 'faceit' | 'tournament'
+  // FACEIT-style direct player references
+  playerAId: integer("player_a_id"),
+  playerBId: integer("player_b_id"),
+  winnerPlayerId: integer("winner_player_id"),
+  // Tournament bracket references (legacy)
+  tournamentId: integer("tournament_id"),
+  round: integer("round").notNull().default(1),
+  position: integer("position").notNull().default(0),
   entryA: integer("entry_a"),
   entryB: integer("entry_b"),
   winnerEntry: integer("winner_entry"),
   status: text("status").notNull().default("pending"), // pending | done
-  // Set once a "hurry up" reminder was sent for this match (no-show watch).
   reminded: boolean("reminded").notNull().default(false),
-  // When both entries became known (basis for no-show timers). Round-1
-  // matches are seeded at bracket generation; later rounds when the second
-  // participant advances into the match.
   seededAt: timestamp("seeded_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

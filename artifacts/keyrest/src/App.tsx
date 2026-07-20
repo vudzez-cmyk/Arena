@@ -9,7 +9,6 @@ import { RegistrationGuard } from '@/components/RegistrationGuard';
 import Home from '@/pages/home';
 import Profile from '@/pages/profile';
 import PlayerProfile from '@/pages/player';
-import Tournament from '@/pages/tournament';
 import Pass from '@/pages/pass';
 import Match from '@/pages/match';
 import Top from '@/pages/top';
@@ -48,7 +47,6 @@ function Router() {
           <Route path="/" component={Home} />
           <Route path="/profile" component={Profile} />
           <Route path="/player/:id" component={PlayerProfile} />
-          <Route path="/tournament/:id" component={Tournament} />
           <Route path="/pass" component={Pass} />
           <Route path="/match/:id" component={Match} />
           <Route path="/top" component={Top} />

@@ -30,4 +30,5 @@ export * from "./promos";
 export * from "./adminChats";
 export * from "./arena";
 export * from "./matchExtras";
+export * from "./queue";
 export * from "./support";
